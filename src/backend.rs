@@ -75,6 +75,29 @@ pub fn error(m: &str) {
 }
 
 // ------------------------------------------------------------------ helpers
+/// Path to use when elevating through pkexec/sudo. The polkit policy authorizes the
+/// installed binary (BINDIR from /etc/linspot/install.info) - pkexec refuses anything else,
+/// and a running binary that gets replaced/deleted resolves to a dead path. In both cases
+/// fall back to the installed copy so actions keep working and stay passwordless.
+pub fn root_exe() -> PathBuf {
+    if let Ok(s) = fs::read_to_string("/etc/linspot/install.info") {
+        for l in s.lines() {
+            if let Some(d) = l.strip_prefix("BINDIR=") {
+                let p = PathBuf::from(d.trim()).join("linspot");
+                if p.is_file() {
+                    if let Ok(cur) = std::env::current_exe() {
+                        if cur == p {
+                            return cur;
+                        }
+                    }
+                    return p;
+                }
+            }
+        }
+    }
+    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("linspot"))
+}
+
 pub fn is_root() -> bool {
     unsafe { libc::geteuid() == 0 }
 }

@@ -179,13 +179,7 @@ fn normalize(mut c: Config) -> Config {
 fn elevated(args: &[&str], stdin_data: Option<&str>) -> i32 {
     use std::io::Write;
     use std::process::{Command, Stdio};
-    let exe = match std::env::current_exe() {
-        Ok(e) => e,
-        Err(e) => {
-            backend::error(&format!("cannot locate own binary: {}", e));
-            return 1;
-        }
-    };
+    let exe = backend::root_exe();
     let mut cmd = if backend::is_root() {
         Command::new(&exe)
     } else if let Some(pk) = backend::find("pkexec") {

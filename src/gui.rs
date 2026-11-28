@@ -488,15 +488,8 @@ impl App {
         self.add_line(Level::Info, format!("> linspot {}", args.join(" ")));
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         thread::spawn(move || {
-            let exe = match std::env::current_exe() {
-                Ok(e) => e,
-                Err(e) => {
-                    let _ = tx.send(Msg::Line(format!("[ERROR] cannot locate own binary: {}", e), false));
-                    let _ = tx.send(Msg::Done(job, 1));
-                    ctx.request_repaint();
-                    return;
-                }
-            };
+            // elevate the installed copy, not the (possibly deleted) running path
+            let exe = backend::root_exe();
             let mut cmd = if !elevate || backend::is_root() {
                 Command::new(&exe)
             } else if matches!(job, Job::Stop | Job::Kick) && backend::find("sudo").map(|s| {
