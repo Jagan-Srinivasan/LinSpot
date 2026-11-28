@@ -26,27 +26,13 @@ cp data/50-linspot.rules pkg/50-linspot.rules
 '    }' \
 '});' > pkg/50-linspot.rules
 
-cat > pkg/postinstall.sh <<'EOF'
-#!/bin/sh
-# LinSpot: the desktop widgets (and the app) can turn the hotspot off and disconnect
-# devices without a password. Only these two low-risk actions are allowed.
-sudoers=/etc/sudoers.d/50-linspot
-printf '%s\n' \
-  '# LinSpot - passwordless stop/off/kick for the desktop widgets' \
-  'ALL ALL=(root) NOPASSWD: /usr/bin/linspot stop, /usr/bin/linspot off, /usr/bin/linspot on, /usr/bin/linspot start *, /usr/bin/linspot kick-root *' \
-  > "$sudoers"
-chmod 440 "$sudoers"
-if command -v visudo >/dev/null 2>&1; then
-  visudo -cf "$sudoers" >/dev/null 2>&1 || rm -f "$sudoers"
-fi
-exit 0
+# The sudoers rule ships as a package-owned file: pacman runs post_upgrade (not
+# post_install) on upgrades, so a postinstall-written rule was silently lost on
+# every package upgrade. As package content it is installed and kept on upgrades.
+cat > pkg/50-linspot.sudoers <<'EOF'
+# LinSpot - passwordless hotspot control for the desktop widgets
+ALL ALL=(root) NOPASSWD: /usr/bin/linspot stop, /usr/bin/linspot off, /usr/bin/linspot on, /usr/bin/linspot start *, /usr/bin/linspot kick-root *
 EOF
-cat > pkg/prerm.sh <<'EOF'
-#!/bin/sh
-rm -f /etc/sudoers.d/50-linspot
-exit 0
-EOF
-chmod 755 pkg/postinstall.sh pkg/prerm.sh
 
 cargo build --release
 command -v nfpm >/dev/null || { echo 'nfpm is not installed' >&2; exit 1; }

@@ -1,6 +1,12 @@
-# LinSpot v0.0.3
+# LinSpot v0.0.4
 
-One-click Wi-Fi hotspot for Linux. This release makes the app **fully passwordless** and fixes every widget issue reported so far.
+One-click Wi-Fi hotspot for Linux. Follow-up to v0.0.3 fixing the packaging of the passwordless rules.
+
+### Fixed in this release
+- **The sudoers passwordless rule now survives package upgrades.** pacman runs `post_upgrade` (not `post_install`) on upgrades, so the rule that v0.0.3 installed via a post-install script was silently lost on `pacman -U`. The rule is now shipped as a package file (`/etc/sudoers.d/50-linspot`) — installed and kept on every upgrade, removed on uninstall. Same for deb and rpm.
+- Everything from v0.0.3 is otherwise unchanged: fully passwordless start/stop/disconnect (polkit rule + sudoers + sudo→pkexec→prompt try-chain), screen-centred QR popup with click-outside/Esc dismissal, instant kicked-device removal, hostapd driver-race retry.
+
+### Upgrade
 
 ### Fully passwordless — start, stop and disconnect
 LinSpot now behaves like other desktop apps: no password, ever, for the logged-in user.

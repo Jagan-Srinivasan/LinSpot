@@ -33,10 +33,6 @@ depends:
   - libxrandr2
   - libxi6
 
-scripts:
-  postinstall: pkg/postinstall.sh
-  preremove: pkg/prerm.sh
-
 contents:
   - src: target/release/linspot
     dst: /usr/bin/linspot
@@ -60,6 +56,10 @@ contents:
       mode: 0644
   - src: pkg/50-linspot.rules
     dst: /usr/share/polkit-1/rules.d/50-linspot.rules
+  - src: pkg/50-linspot.sudoers
+    dst: /etc/sudoers.d/50-linspot
+    file_info:
+      mode: 0440
   - src: pkg/90-linspot-unmanaged.conf
     dst: /etc/NetworkManager/conf.d/90-linspot-unmanaged.conf
     file_info:
