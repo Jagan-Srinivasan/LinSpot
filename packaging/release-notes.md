@@ -7,6 +7,12 @@ One-click Wi-Fi hotspot for Linux. Follow-up to v0.0.3 fixing the packaging of t
 - Everything from v0.0.3 is otherwise unchanged: fully passwordless start/stop/disconnect (polkit rule + sudoers + sudo→pkexec→prompt try-chain), screen-centred QR popup with click-outside/Esc dismissal, instant kicked-device removal, hostapd driver-race retry.
 
 ### Upgrade
+> **Upgrading from v0.0.3?** One-time extra flag needed, because v0.0.3 installed the
+> sudoers rule outside the package and pacman won't claim an unowned file:
+> ```bash
+> sudo pacman -U --overwrite '/etc/sudoers.d/50-linspot' linspot-0.0.4-1-x86_64.pkg.tar.zst
+> ```
+> From v0.0.4 onward, upgrades are plain `sudo pacman -U <package>` — no flags, no conflicts.
 
 ### Fully passwordless — start, stop and disconnect
 LinSpot now behaves like other desktop apps: no password, ever, for the logged-in user.
@@ -31,6 +37,12 @@ LinSpot now behaves like other desktop apps: no password, ever, for the logged-i
 - Disconnect devices from the Clients tab or `linspot kick <MAC>`.
 
 ### Upgrade
+> **Upgrading from v0.0.3?** One-time extra flag needed, because v0.0.3 installed the
+> sudoers rule outside the package and pacman won't claim an unowned file:
+> ```bash
+> sudo pacman -U --overwrite '/etc/sudoers.d/50-linspot' linspot-0.0.4-1-x86_64.pkg.tar.zst
+> ```
+> From v0.0.4 onward, upgrades are plain `sudo pacman -U <package>` — no flags, no conflicts.
 ```bash
 # Arch
 sudo pacman -U linspot-0.0.3-1-x86_64.pkg.tar.zst
