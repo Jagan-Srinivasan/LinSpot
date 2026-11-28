@@ -490,65 +490,81 @@ impl App {
         thread::spawn(move || {
             // elevate the installed copy, not the (possibly deleted) running path
             let exe = backend::root_exe();
-            let mut cmd = if !elevate || backend::is_root() {
-                Command::new(&exe)
-            } else if matches!(job, Job::Start | Job::Stop | Job::Kick) && backend::find("sudo").map(|s| {
-                // passwordless sudo (a sudoers.d rule shipped by LinSpot) makes these silent
-                let mut t = Command::new(&s);
-                t.arg("-n").arg("-l").arg(&exe).args(&args);
-                t.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|st| st.success()).unwrap_or(false)
-            }).unwrap_or(false) {
-                let mut c = Command::new("sudo");
-                c.arg("-n").arg(&exe);
-                c
-            } else if let Some(pk) = backend::find("pkexec") {
-                let mut c = Command::new(pk);
-                c.arg(&exe);
-                c
+            // passwordless attempt order: sudo -n (silent when the sudoers rule covers the
+            // action, fails fast otherwise), then pkexec (silent when the polkit rule covers
+            // it). No probing: `sudo -l` is unreliable on machines where the user also has a
+            // password-requiring ALL rule.
+            let mut attempts: Vec<Command> = vec![];
+            if !elevate || backend::is_root() {
+                let mut c = Command::new(&exe);
+                attempts.push(c);
             } else {
-                let _ = tx.send(Msg::Line("[ERROR] pkexec (polkit) not found - run install.sh or start with: sudo linspot start ...".into(), false));
+                if let Some(s) = backend::find("sudo") {
+                    let mut c = Command::new(&s);
+                    c.arg("-n").arg(&exe);
+                    attempts.push(c);
+                }
+                if let Some(pk) = backend::find("pkexec") {
+                    let mut c = Command::new(pk);
+                    c.arg(&exe);
+                    attempts.push(c);
+                }
+            }
+            if attempts.is_empty() {
+                let _ = tx.send(Msg::Line("[ERROR] neither sudo nor pkexec is available - run install.sh or start with: sudo linspot start ...".into(), false));
                 let _ = tx.send(Msg::Done(job, 127));
                 ctx.request_repaint();
                 return;
-            };
-            cmd.args(&args)
-                .stdin(if stdin_data.is_some() { Stdio::piped() } else { Stdio::null() })
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped());
-            let mut child = match cmd.spawn() {
-                Ok(c) => c,
-                Err(e) => {
-                    let _ = tx.send(Msg::Line(format!("[ERROR] cannot launch: {}", e), false));
-                    let _ = tx.send(Msg::Done(job, 1));
-                    ctx.request_repaint();
-                    return;
+            }
+            let mut final_rc = -1;
+            for i in 0..attempts.len() {
+                let mut cmd = std::mem::replace(&mut attempts[i], Command::new("true"));
+                cmd.args(&args)
+                    .stdin(if stdin_data.is_some() { Stdio::piped() } else { Stdio::null() })
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped());
+                let mut child = match cmd.spawn() {
+                    Ok(c) => c,
+                    Err(e) => {
+                        let _ = tx.send(Msg::Line(format!("[ERROR] cannot launch: {}", e), false));
+                        let _ = tx.send(Msg::Done(job, 1));
+                        ctx.request_repaint();
+                        return;
+                    }
+                };
+                if let Some(d) = &stdin_data {
+                    if let Some(mut si) = child.stdin.take() {
+                        let _ = si.write_all(d.as_bytes());
+                    }
                 }
-            };
-            if let Some(d) = stdin_data {
-                if let Some(mut si) = child.stdin.take() {
-                    let _ = si.write_all(d.as_bytes());
+                let out = child.stdout.take().unwrap();
+                let err = child.stderr.take().unwrap();
+                let (t1, c1) = (tx.clone(), ctx.clone());
+                let h1 = thread::spawn(move || {
+                    for l in BufReader::new(out).lines().map_while(Result::ok) {
+                        let _ = t1.send(Msg::Line(l, false));
+                        c1.request_repaint();
+                    }
+                });
+                let (t2, c2) = (tx.clone(), ctx.clone());
+                let h2 = thread::spawn(move || {
+                    for l in BufReader::new(err).lines().map_while(Result::ok) {
+                        let _ = t2.send(Msg::Line(l, true));
+                        c2.request_repaint();
+                    }
+                });
+                let _ = h1.join();
+                let _ = h2.join();
+                final_rc = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+                if final_rc == 0 {
+                    break;
+                }
+                if i + 1 < attempts.len() {
+                    let _ = tx.send(Msg::Line(format!("[WARN] attempt {} failed (rc {}) - trying the next method ...", i + 1, final_rc), true));
+                    ctx.request_repaint();
                 }
             }
-            let out = child.stdout.take().unwrap();
-            let err = child.stderr.take().unwrap();
-            let (t1, c1) = (tx.clone(), ctx.clone());
-            let h1 = thread::spawn(move || {
-                for l in BufReader::new(out).lines().map_while(Result::ok) {
-                    let _ = t1.send(Msg::Line(l, false));
-                    c1.request_repaint();
-                }
-            });
-            let (t2, c2) = (tx.clone(), ctx.clone());
-            let h2 = thread::spawn(move || {
-                for l in BufReader::new(err).lines().map_while(Result::ok) {
-                    let _ = t2.send(Msg::Line(l, true));
-                    c2.request_repaint();
-                }
-            });
-            let _ = h1.join();
-            let _ = h2.join();
-            let rc = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
-            let _ = tx.send(Msg::Done(job, rc));
+            let _ = tx.send(Msg::Done(job, final_rc));
             ctx.request_repaint();
         });
     }

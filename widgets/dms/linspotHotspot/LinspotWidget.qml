@@ -83,7 +83,6 @@ PluginComponent {
             onStreamFinished: {
                 root.detectedBin = text.trim()
                 root.refresh()
-                root.nopassProc.running = true
             }
         }
     }
@@ -209,6 +208,8 @@ PluginComponent {
     property string authPw: ""
     property bool useSudo: false          // mode of the command currently running
     property bool useNopass: false        // current attempt runs through passwordless sudo
+    property bool triedPkexec: false      // already retried through pkexec in this action
+    property string busyAction: ""        // action of the command currently running
     property bool useFp: false            // current attempt is a fingerprint attempt
     property bool aborting: false
     property bool fpAvailable: false      // fprintd has enrolled fingers AND pam_fprintd is configured
@@ -290,6 +291,7 @@ PluginComponent {
         const t = (errText || "").toLowerCase()
         return t.indexOf("incorrect password") >= 0 || t.indexOf("try again") >= 0
             || t.indexOf("no password was provided") >= 0 || t.indexOf("a password is required") >= 0 || t.indexOf("authentication failure") >= 0
+            || t.indexOf("not authorized") >= 0 || t.indexOf("was cancelled") >= 0 || t.indexOf("was dismissed") >= 0 || t.indexOf("denied") >= 0
     }
     function isNotAllowed(errText) {
         const t = (errText || "").toLowerCase()
@@ -333,6 +335,7 @@ PluginComponent {
     }
 
     function runAction(action, viaSudo, nopass) {
+        busyAction = action
         useSudo = viaSudo
         useNopass = nopass === true
         startOutText = ""
@@ -350,30 +353,18 @@ PluginComponent {
 
     // Single entry point. `fromPanel` = triggered from the control center / popout where a polkit
     // window would close the panel; the bar right-click has no panel open so pkexec is fine there.
-    // A passwordless sudoers rule covers start/stop/kick, so normally no password is ever asked;
-    // the prompt only appears if that rule is missing (never-installed packages etc.).
+    // Attempt order: 1) sudo -n (silent when the sudoers rule covers it, fails fast otherwise)
+    // 2) pkexec (silent when the polkit rule is installed) 3) the inline password prompt.
+    // No probing: `sudo -l` is unreliable when the user also has a password-requiring ALL rule.
     function request(action, fromPanel) {
         if (busy) return
-        if (lsAuthMode === "sudo" && fromPanel && root.nopass) {
-            needAuth = false
-            runAction(action, false, true)
-        } else if (lsAuthMode === "sudo" && fromPanel) {
+        if (lsAuthMode === "sudo" && fromPanel) {
             if (needAuth && authAction === action) return
-            askPassword(action)
+            needAuth = false
+            triedPkexec = false
+            runAction(action, false, true)
         } else {
             runAction(action, false)
-        }
-    }
-
-    property bool nopass: false
-    Process {
-        id: nopassProc
-        // sudo -l -n exits 0 without prompting iff the sudoers rule allows passwordless use
-        command: ["sh", "-c",
-            "if sudo -n -l \"$1\" stop >/dev/null 2>&1 && sudo -n -l \"$1\" kick-root x >/dev/null 2>&1; " +
-            "then echo 1; else echo 0; fi", "sh", root.linspotBin]
-        stdout: StdioCollector {
-            onStreamFinished: root.nopass = text.trim() === "1"
         }
     }
 
@@ -398,7 +389,7 @@ PluginComponent {
             root.busy = false
             root.busyText = ""
             const errText = startErr.text
-            if (code !== 0 && (root.useSudo || root.useNopass) && root.handleSudoFailure(errText)) {
+            if (code !== 0 && (root.useSudo || root.useNopass || root.triedPkexec) && root.handleSudoFailure(errText)) {
                 root.refresh()
                 return
             }
@@ -437,7 +428,7 @@ PluginComponent {
             root.busy = false
             root.busyText = ""
             const errText = stopErr.text
-            if (code !== 0 && (root.useSudo || root.useNopass) && root.handleSudoFailure(errText)) {
+            if (code !== 0 && (root.useSudo || root.useNopass || root.triedPkexec) && root.handleSudoFailure(errText)) {
                 root.refresh()
                 return
             }
@@ -474,7 +465,7 @@ PluginComponent {
         onExited: (code) => {
             if (root.consumeAbort()) return
             root.busy = false
-            if (code !== 0 && (root.useSudo || root.useNopass) && root.handleSudoFailure(kickErr.text)) {
+            if (code !== 0 && (root.useSudo || root.useNopass || root.triedPkexec) && root.handleSudoFailure(kickErr.text)) {
                 root.refresh()
                 return
             }

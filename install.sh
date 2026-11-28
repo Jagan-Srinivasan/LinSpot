@@ -11,7 +11,7 @@
 #   sudo ./install.sh --widgets W     desktop widgets: auto (default) | plasma | gnome | dms | all | none
 set -euo pipefail
 
-PREFIX=/usr/local; DEPS=1; BUILD=1; BIN=""; DEPS_ONLY=0; WIDGETS=auto
+PREFIX=/usr; DEPS=1; BUILD=1; BIN=""; DEPS_ONLY=0; WIDGETS=auto  # polkit policy + sudoers + widgets all key off this path; --prefix to change
 while [ $# -gt 0 ]; do
   case "$1" in
     --prefix) PREFIX="$2"; shift ;;
@@ -172,7 +172,7 @@ if [ -d /etc/sudoers.d ]; then
   SUD=$(/usr/bin/mktemp 2>/dev/null || echo /tmp/linspot.sudoers)
   printf '%s\n' \
     '# LinSpot - passwordless stop/off/kick for the desktop widgets' \
-    "ALL ALL=(root) NOPASSWD: $BINDIR/linspot stop, $BINDIR/linspot off, $BINDIR/linspot on, $BINDIR/linspot start --stdin, $BINDIR/linspot kick-root *" \
+    "ALL ALL=(root) NOPASSWD: $BINDIR/linspot stop, $BINDIR/linspot off, $BINDIR/linspot on, $BINDIR/linspot start *, $BINDIR/linspot kick-root *" \
     > "$SUD"
   chmod 440 "$SUD"
   if has visudo; then

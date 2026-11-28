@@ -33,7 +33,7 @@ cat > pkg/postinstall.sh <<'EOF'
 sudoers=/etc/sudoers.d/50-linspot
 printf '%s\n' \
   '# LinSpot - passwordless stop/off/kick for the desktop widgets' \
-  'ALL ALL=(root) NOPASSWD: /usr/bin/linspot stop, /usr/bin/linspot off, /usr/bin/linspot on, /usr/bin/linspot start --stdin, /usr/bin/linspot kick-root *' \
+  'ALL ALL=(root) NOPASSWD: /usr/bin/linspot stop, /usr/bin/linspot off, /usr/bin/linspot on, /usr/bin/linspot start *, /usr/bin/linspot kick-root *' \
   > "$sudoers"
 chmod 440 "$sudoers"
 if command -v visudo >/dev/null 2>&1; then
