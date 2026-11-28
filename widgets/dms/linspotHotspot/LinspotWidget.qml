@@ -91,6 +91,31 @@ PluginComponent {
     property bool running: false
     property bool busy: false
     property string busyText: ""
+    property string busyStep: ""
+    property int busySecs: 0
+
+    // one line of live progress while the hotspot is being created (the whole
+    // start takes 40-60s; without this it looks frozen)
+    function updateBusyText() {
+        let base = root.busyStep !== "" ? root.busyStep
+            : root.busyAction === "start" ? "Starting hotspot…"
+            : root.busyAction === "stop" ? "Stopping hotspot…"
+            : root.busyAction === "kick" ? "Disconnecting device…"
+            : "Working…"
+        let t = base
+        if (root.busySecs > 0) t = t + " · " + root.busySecs + "s"
+        root.busyText = t
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.busy && root.busyAction !== "" && !root.needAuth
+        onTriggered: {
+            root.busySecs++
+            root.updateBusyText()
+        }
+    }
     property string ssid: ""
     property int channel: 0
     property int clientCount: 0
@@ -339,12 +364,13 @@ PluginComponent {
         useSudo = viaSudo
         useNopass = nopass === true
         startOutText = ""
+        busySecs = 0
+        busyStep = ""
         busy = true
+        updateBusyText()
         if (action === "start") {
-            busyText = "Starting hotspot…"
             startProc.running = true
         } else if (action === "stop") {
-            busyText = "Stopping hotspot…"
             stopProc.running = true
         } else if (action === "kick") {
             kickProc.running = true
@@ -380,14 +406,25 @@ PluginComponent {
         stderr: StdioCollector { id: startErr }
         stdout: SplitParser {
             onRead: (line) => {
-                if (line === root.authMarker) root.authVerified()
-                else root.startOutText += line + "\n"
+                if (line === root.authMarker) {
+                    root.authVerified()
+                    return
+                }
+                root.startOutText += line + "\n"
+                const m = line.match(/^\[(?:STEP|INFO|WARN)\]\s+(.*)$/)
+                if (m && root.busy) {
+                    let msg = m[1].replace(/\s*\.\.\.$/, "")
+                    if (msg.length > 46) msg = msg.slice(0, 44) + "…"
+                    root.busyStep = msg
+                    root.updateBusyText()
+                }
             }
         }
         onExited: (code) => {
             if (root.consumeAbort()) return
             root.busy = false
             root.busyText = ""
+            root.busyStep = ""
             const errText = startErr.text
             if (code !== 0 && (root.useSudo || root.useNopass || root.triedPkexec) && root.handleSudoFailure(errText)) {
                 root.refresh()

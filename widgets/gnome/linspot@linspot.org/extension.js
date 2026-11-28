@@ -44,6 +44,7 @@ class HotspotToggle extends QuickMenuToggle {
             toggleMode: true,
         });
         this._busy = false;
+        this._progressTimer = null;
         this._running = false;
         this._destroyed = false;
         this.onState = null;
@@ -79,11 +80,28 @@ class HotspotToggle extends QuickMenuToggle {
             return;
         }
         this._busy = true;
+        const startedAt = Date.now();
         this.subtitle = want ? 'Starting ...' : 'Stopping ...';
+        // the whole start takes 40-60s - count up so it does not look frozen
+        if (this._progressTimer) {
+            GLib.source_remove(this._progressTimer);
+            this._progressTimer = null;
+        }
+        this._progressTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
+            if (!this._busy)
+                return GLib.SOURCE_REMOVE;
+            const n = Math.floor((Date.now() - startedAt) / 1000);
+            this.subtitle = `${want ? 'Starting' : 'Stopping'} ... ${n}s`;
+            return GLib.SOURCE_CONTINUE;
+        });
         // passwordless first (a sudoers rule covers off where installed), polkit prompt otherwise
         const act = want ? 'on' : 'off';
         const r = await run(['sh', '-c', `sudo -n '${BIN}' ${act} 2>/dev/null || '${BIN}' ${act}`]);
         this._busy = false;
+        if (this._progressTimer) {
+            GLib.source_remove(this._progressTimer);
+            this._progressTimer = null;
+        }
         if (this._destroyed)
             return;
         if (r.code !== 0 && r.code !== 126 && r.code !== 127) {

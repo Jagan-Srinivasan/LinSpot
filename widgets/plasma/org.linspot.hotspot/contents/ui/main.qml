@@ -16,6 +16,20 @@ PlasmoidItem {
 
     property bool running: false
     property bool busy: false
+    property string busyWhat: ""
+    property int busySecs: 0
+    readonly property string busyText: {
+        let t = busyWhat === "off" ? "Turning off ..." : "Turning on ..."
+        if (busySecs > 0) t = t + " " + busySecs + "s"
+        return t
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.busy
+        onTriggered: root.busySecs++
+    }
     property string ssid: ""
     property int channel: 0
     property var clients: []
@@ -111,8 +125,8 @@ PlasmoidItem {
         if (busy) return
         lastError = ""
         busy = true
-        // passwordless first (a sudoers rule covers off/on where installed), polkit prompt otherwise
-        const act = running ? "off" : "on"
+        busySecs = 0
+        busyWhat = running ? "off" : "on"
         run(act, "sudo -n '" + bin + "' " + act + " 2>/dev/null || '" + bin + "' " + act)
     }
 
@@ -188,7 +202,7 @@ PlasmoidItem {
                     font.bold: true
                 }
                 PlasmaComponents3.Label {
-                    text: root.busy ? "Working ..."
+                    text: root.busy ? root.busyText
                         : root.running ? ("On - " + root.ssid + " (ch " + root.channel + ")")
                         : "Off"
                     opacity: 0.7
