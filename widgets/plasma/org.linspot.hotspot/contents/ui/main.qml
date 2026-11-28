@@ -126,7 +126,9 @@ PlasmoidItem {
         lastError = ""
         busy = true
         busySecs = 0
-        busyWhat = running ? "off" : "on"
+        // passwordless first (a sudoers rule covers off/on where installed), polkit prompt otherwise
+        const act = running ? "off" : "on"
+        busyWhat = act
         run(act, "sudo -n '" + bin + "' " + act + " 2>/dev/null || '" + bin + "' " + act)
     }
 
@@ -218,6 +220,12 @@ PlasmoidItem {
             }
         }
 
+        PlasmaComponents3.ProgressBar {
+            visible: root.busy
+            indeterminate: true
+            Layout.fillWidth: true
+        }
+
         PlasmaComponents3.Label {
             visible: root.lastError !== ""
             text: root.lastError
@@ -229,9 +237,12 @@ PlasmoidItem {
         Kirigami.Separator { Layout.fillWidth: true }
 
         PlasmaComponents3.Label {
-            visible: root.running && root.clients.length === 0
-            text: "No devices connected"
-            opacity: 0.7
+            visible: root.running
+            text: root.clients.length === 0
+                ? "No devices connected yet"
+                : "Connected devices (" + root.clients.length + ")"
+            font.bold: root.clients.length > 0
+            opacity: 0.8
         }
         PlasmaComponents3.Label {
             visible: !root.running && !root.busy
@@ -267,6 +278,12 @@ PlasmoidItem {
 
         RowLayout {
             Layout.fillWidth: true
+            PlasmaComponents3.Button {
+                text: root.running ? "Turn off" : "Turn on"
+                icon.name: root.running ? "network-wireless-disconnected" : "network-wireless"
+                enabled: !root.busy
+                onClicked: root.toggle()
+            }
             PlasmaComponents3.Button {
                 visible: root.running
                 text: root.qrVisible ? "Hide QR" : "Show QR"
