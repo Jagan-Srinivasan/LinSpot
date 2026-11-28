@@ -1019,7 +1019,28 @@ fn bring_up(cfg: &Config, st: &mut State, p: &Plan) -> Res<()> {
     step("2/3 turning hotspot on ...");
     prepare_ap(p.conc, p.nm, &wlan, &ap)?;
     let hlog = format!("{}/hostapd.log", STATE_DIR);
-    let pid = launch_hostapd(&conf, &hlog);
+    // The first hostapd attempt right after leaving managed mode often dies with
+    // "nl80211: Could not configure driver mode" / "Match already configured" - a known
+    // driver race. Recreating the AP interface and retrying a couple of times works.
+    let mut pid = launch_hostapd(&conf, &hlog);
+    for attempt in 1..=2 {
+        if pid.is_some() {
+            break;
+        }
+        let t = fs::read_to_string(&hlog).unwrap_or_default();
+        let transient = t.contains("Could not configure driver mode")
+            || t.contains("Match already configured")
+            || t.contains("nl80211 driver initialization failed");
+        if !transient {
+            break;
+        }
+        warn(&format!("driver busy - retrying hostapd (attempt {}/3) ...", attempt + 1));
+        sleep(Duration::from_millis(1500));
+        if prepare_ap(p.conc, p.nm, &wlan, &ap).is_err() {
+            break;
+        }
+        pid = launch_hostapd(&conf, &hlog);
+    }
     if pid.is_some() && p.ssid_now.is_some() && p.conc && !p.reconnect_ok {
         st.reconnect_needed = true; // restored on OFF
     } else if pid.is_some() && p.ssid_now.is_some() && p.conc {
