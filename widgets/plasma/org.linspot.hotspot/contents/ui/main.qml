@@ -290,7 +290,7 @@ PlasmoidItem {
             }
         }
 
-        PlasmaComponents3.Item {
+        Item {
             visible: root.qrVisible && root.qrSource !== ""
             Layout.fillWidth: true
             Layout.preferredHeight: Kirigami.Units.gridUnit * 11
