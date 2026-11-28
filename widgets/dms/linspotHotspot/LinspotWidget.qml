@@ -350,10 +350,11 @@ PluginComponent {
 
     // Single entry point. `fromPanel` = triggered from the control center / popout where a polkit
     // window would close the panel; the bar right-click has no panel open so pkexec is fine there.
-    // For stop/kick a passwordless sudoers rule is tried first, so normally no password is asked.
+    // A passwordless sudoers rule covers start/stop/kick, so normally no password is ever asked;
+    // the prompt only appears if that rule is missing (never-installed packages etc.).
     function request(action, fromPanel) {
         if (busy) return
-        if (lsAuthMode === "sudo" && fromPanel && (action === "stop" || action === "kick") && root.nopass) {
+        if (lsAuthMode === "sudo" && fromPanel && root.nopass) {
             needAuth = false
             runAction(action, false, true)
         } else if (lsAuthMode === "sudo" && fromPanel) {
@@ -367,7 +368,7 @@ PluginComponent {
     property bool nopass: false
     Process {
         id: nopassProc
-        // sudo -l -n exits 0 without prompting iff 'stop'/'kick-root' may run passwordless
+        // sudo -l -n exits 0 without prompting iff the sudoers rule allows passwordless use
         command: ["sh", "-c",
             "if sudo -n -l \"$1\" stop >/dev/null 2>&1 && sudo -n -l \"$1\" kick-root x >/dev/null 2>&1; " +
             "then echo 1; else echo 0; fi", "sh", root.linspotBin]
@@ -380,7 +381,9 @@ PluginComponent {
     Process {
         id: startProc
         environment: ({ "LINSPOT_CFG": root.pendingCfg, "LS_PW": root.authPw })
-        command: root.useSudo
+        command: root.useNopass
+            ? ["sh", "-c", "printf '%s' \"$LINSPOT_CFG\" | sudo -n \"$1\" start --stdin", "sh", root.linspotBin]
+            : root.useSudo
             ? ["sh", "-c", "printf '%s\\n%s' \"$LS_PW\" \"$LINSPOT_CFG\" | sudo -S -p '' sh -c 'echo LINSPOT_AUTH_OK; exec \"$@\"' sh \"$1\" start --stdin", "sh", root.linspotBin]
             : ["sh", "-c", "printf '%s' \"$LINSPOT_CFG\" | pkexec \"$1\" start --stdin", "sh", root.linspotBin]
         stderr: StdioCollector { id: startErr }
@@ -907,11 +910,19 @@ PluginComponent {
         }
     }
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.qrOpen
+        onActivated: root.closeQr()
+    }
+
     // QR share popup: a small floating window anchored under the button that opened it,
     // so it can never be clipped by the control center or the popout panel.
     PopupWindow {
         id: qrPopup
         visible: root.qrOpen
+        grabFocus: true // dismissed (visible -> false) when the user clicks outside the popup
+        onVisibleChanged: if (!visible && root.qrOpen) root.closeQr()
         anchor.window: root.QsWindow.window
         width: 248
         height: 316
@@ -924,6 +935,8 @@ PluginComponent {
             anchors.fill: parent
             radius: 16
             color: "white"
+            focus: true
+            Keys.onEscapePressed: root.closeQr()
 
             Column {
                 anchors.centerIn: parent

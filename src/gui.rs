@@ -492,7 +492,7 @@ impl App {
             let exe = backend::root_exe();
             let mut cmd = if !elevate || backend::is_root() {
                 Command::new(&exe)
-            } else if matches!(job, Job::Stop | Job::Kick) && backend::find("sudo").map(|s| {
+            } else if matches!(job, Job::Start | Job::Stop | Job::Kick) && backend::find("sudo").map(|s| {
                 // passwordless sudo (a sudoers.d rule shipped by LinSpot) makes these silent
                 let mut t = Command::new(&s);
                 t.arg("-n").arg("-l").arg(&exe).args(&args);

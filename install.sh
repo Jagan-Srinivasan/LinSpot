@@ -172,7 +172,7 @@ if [ -d /etc/sudoers.d ]; then
   SUD=$(/usr/bin/mktemp 2>/dev/null || echo /tmp/linspot.sudoers)
   printf '%s\n' \
     '# LinSpot - passwordless stop/off/kick for the desktop widgets' \
-    "ALL ALL=(root) NOPASSWD: $BINDIR/linspot stop, $BINDIR/linspot off, $BINDIR/linspot kick-root *" \
+    "ALL ALL=(root) NOPASSWD: $BINDIR/linspot stop, $BINDIR/linspot off, $BINDIR/linspot on, $BINDIR/linspot start --stdin, $BINDIR/linspot kick-root *" \
     > "$SUD"
   chmod 440 "$SUD"
   if has visudo; then
