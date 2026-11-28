@@ -14,12 +14,15 @@ One-click Wi-Fi hotspot for Linux — now with QR connect codes and device manag
 - Pure-Rust QR encoder built in — no new runtime dependencies.
 
 ### Widget fixes
-- The DankMaterialShell QR code now sizes its panel correctly (no more cut-off code) and
-  the popout grows to fit it.
+- The Wi-Fi QR now opens as a small floating popup anchored under the "Show QR" button -
+  it can no longer be clipped by the control center or the popout panel.
 - Disconnecting a device removes it from every connected-devices list immediately (its
   DHCP lease is dropped; it reappears only if it actually rejoins).
-- Turning the hotspot off and disconnecting devices is **passwordless** in the widgets
-  and the app (a sudoers rule installed with LinSpot; starting still asks).
+
+### Passwordless by default
+- LinSpot now installs a polkit rule (`/usr/share/polkit-1/rules.d/50-linspot.rules`) and a
+  sudoers rule (`/etc/sudoers.d/50-linspot`) so starting, stopping and disconnecting devices
+  never ask for a password for the logged-in user - the same trust other desktop apps get.
 
 ### Install
 

@@ -12,6 +12,19 @@ sed 's|@BINDIR@|/usr/bin|g' data/org.linspot.policy > pkg/org.linspot.policy
 sed 's|@BINDIR@|/usr/bin|g' data/linspot.desktop > pkg/linspot.desktop
 printf 'BINDIR=/usr/bin\nPREFIX=/usr\n' > pkg/install.info
 printf '[keyfile]\nunmanaged-devices=interface-name:hs0\n' > pkg/90-linspot-unmanaged.conf
+cp data/50-linspot.rules pkg/50-linspot.rules
+# fallback if the data file is ever missing:
+[ -s pkg/50-linspot.rules ] || printf '%s\n' \
+'// LinSpot: control your own hotspot without a password (active local sessions of admins).' \
+'polkit.addRule(function(action, subject) {' \
+'    if (action.id !== "org.linspot.run") {' \
+'        return;' \
+'    }' \
+'    if (subject.local && subject.active &&' \
+'        (subject.isInGroup("wheel") || subject.isInGroup("sudo"))) {' \
+'        return polkit.Result.YES;' \
+'    }' \
+'});' > pkg/50-linspot.rules
 
 cat > pkg/postinstall.sh <<'EOF'
 #!/bin/sh

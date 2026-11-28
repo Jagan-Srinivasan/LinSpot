@@ -153,6 +153,15 @@ install -Dm755 "$BIN" "$BINDIR/linspot"
 install -d /usr/share/polkit-1/actions
 sed "s|@BINDIR@|$BINDIR|g" "$HERE/data/org.linspot.policy" > /usr/share/polkit-1/actions/org.linspot.policy
 chmod 644 /usr/share/polkit-1/actions/org.linspot.policy
+# polkit rule: the app runs passwordless for active local sessions - the same trust
+# mechanism other desktop apps use; this is what makes the widgets and GUI silent
+if [ -f "$HERE/data/50-linspot.rules" ]; then
+  RULES_DIR=/usr/share/polkit-1/rules.d
+  [ -d "$RULES_DIR" ] || RULES_DIR=/etc/polkit-1/rules.d
+  if [ -d "$RULES_DIR" ]; then
+    install -m644 "$HERE/data/50-linspot.rules" "$RULES_DIR/50-linspot.rules"
+  fi
+fi
 install -d /usr/share/applications
 sed "s|@BINDIR@|$BINDIR|g" "$HERE/data/linspot.desktop" > /usr/share/applications/linspot.desktop
 chmod 644 /usr/share/applications/linspot.desktop
@@ -183,7 +192,7 @@ has gtk-update-icon-cache && gtk-update-icon-cache -q /usr/share/icons/hicolor >
 has systemctl && systemctl reload polkit >/dev/null 2>&1 || true
 
 ok "LinSpot installed:  $BINDIR/linspot"
-echo "   Turn off / device disconnect from the widgets is passwordless (sudoers: /etc/sudoers.d/50-linspot)"
+echo "   Passwordless: polkit rule (active local sessions) + sudoers: /etc/sudoers.d/50-linspot"
 echo "   Launch from your app menu or run:  linspot"
 echo "   Uninstall with:                    sudo ./uninstall.sh"
 

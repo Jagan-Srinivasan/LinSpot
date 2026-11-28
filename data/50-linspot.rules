@@ -1,0 +1,14 @@
+// LinSpot: control your own hotspot without a password.
+// Allows active, local (logged-in, not ssh) sessions of an administrator group
+// to run every LinSpot action - start, stop, disconnect devices - silently.
+// This is what lets the desktop widgets and the app behave like other desktop
+// apps (which are also trusted this way, e.g. network or disk widgets).
+polkit.addRule(function(action, subject) {
+    if (action.id !== "org.linspot.run") {
+        return;
+    }
+    if (subject.local && subject.active &&
+        (subject.isInGroup("wheel") || subject.isInGroup("sudo"))) {
+        return polkit.Result.YES;
+    }
+});

@@ -42,6 +42,7 @@ has gtk-update-icon-cache && gtk-update-icon-cache -q /usr/share/icons/hicolor >
 
 rm -f /etc/NetworkManager/conf.d/90-linspot-unmanaged.conf && has nmcli && nmcli general reload conf >/dev/null 2>&1 || true
 rm -f /etc/sudoers.d/50-linspot
+rm -f /usr/share/polkit-1/rules.d/50-linspot.rules /etc/polkit-1/rules.d/50-linspot.rules
 
 # 2b) desktop widgets (KDE Plasma / GNOME / DankMaterialShell) in every user's home
 for h in /root /home/*; do

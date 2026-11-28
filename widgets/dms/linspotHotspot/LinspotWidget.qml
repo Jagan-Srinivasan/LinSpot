@@ -97,14 +97,10 @@ PluginComponent {
     property int clientCount: 0
     property var clients: []
     property string lastError: ""
-    property bool qrVisible: false
+    property bool qrOpen: false
+    property Item qrAnchor: null
     property string qrFile: ""
     property string qrSource: ""
-    // measured height of the shared management panel: the control-center detail page and the
-    // bar popout both size their window from it, so the QR always fits instead of overflowing
-    property real panelHeight: 0
-    property real panelBaseHeight: 0
-    readonly property real panelExtra: Math.max(0, panelHeight - panelBaseHeight)
 
     property string cfgSsid: "LinSpot"
     property string cfgPassword: ""
@@ -159,7 +155,11 @@ PluginComponent {
                     root.running = false
                 }
                 if (root.running) leasesProc.running = true
-                else { root.clients = []; root.clientCount = 0 }
+                else {
+                    root.clients = []
+                    root.clientCount = 0
+                    if (root.qrOpen) root.closeQr()
+                }
             }
         }
     }
@@ -525,13 +525,21 @@ PluginComponent {
         if (linspotBin !== "" && !guiProc.running) guiProc.running = true
     }
 
-    // QR sharing: the linspot binary writes the connect-QR PNG (no root needed)
-    function showQr() {
-        if (linspotBin === "" || !root.running) return
+    // QR sharing: the linspot binary writes the connect-QR PNG (no root needed);
+    // the QR itself is shown in a floating popup anchored to the button that opened it
+    function showQrPopup(anchorItem) {
+        if (linspotBin === "" || !root.running || !anchorItem) return
+        qrAnchor = anchorItem
+        qrOpen = true
         qrFile = (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/linspot-qr-" + Date.now() + ".png"
         qrSource = ""
         qrProc.command = [linspotBin, "qr", "--png", qrFile]
         qrProc.running = true
+    }
+
+    function closeQr() {
+        qrOpen = false
+        qrSource = ""
     }
 
     Process {
@@ -636,7 +644,6 @@ PluginComponent {
     ccWidgetIsActive: root.running
     onCcWidgetToggled: root.toggleHotspot(true)
     ccDetailContent: managePanel
-    ccDetailHeight: root.panelHeight > 0 ? root.panelHeight : 250
 
     // shared management panel (control-center detail page + bar popout)
     property Component managePanel: Component {
@@ -892,36 +899,77 @@ PluginComponent {
                         onClicked: root.openGui()
                     }
                     LsButton {
-                        text: root.qrVisible ? "Hide QR" : "Show QR"
+                        id: qrBtn
+                        text: root.qrOpen ? "Hide QR" : "Show QR"
                         iconName: "qr_code_2"
                         active: root.running && !root.busy
-                        onClicked: {
-                            root.qrVisible = !root.qrVisible
-                            if (root.qrVisible) root.showQr()
-                            else root.qrSource = ""
-                        }
+                        onClicked: root.qrOpen ? root.closeQr() : root.showQrPopup(qrBtn)
                     }
                 }
+            }
+        }
+    }
+
+    // QR share popup: a small floating window anchored under the button that opened it,
+    // so it can never be clipped by the control center or the popout panel.
+    PopupWindow {
+        id: qrPopup
+        visible: root.qrOpen
+        anchor.window: root.QsWindow.window
+        width: 248
+        height: 316
+        anchor.rect.x: {
+            if (!root.qrAnchor || !root.QsWindow.window) return 0
+            const x = Math.round(root.qrAnchor.mapToScene(0, 0).x)
+            return Math.max(8, Math.min(x, root.QsWindow.window.width - width - 8))
+        }
+        anchor.rect.y: root.qrAnchor
+            ? Math.round(root.qrAnchor.mapToScene(0, root.qrAnchor.height).y) + 10 : 0
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 16
+            color: "white"
+
+            Column {
+                anchors.centerIn: parent
+                spacing: 8
 
                 Rectangle {
-                    visible: root.qrVisible
-                    width: Math.min(col.width, 200)
-                    height: width
-                    radius: Theme.cornerRadius
+                    width: 208
+                    height: 208
+                    radius: 10
                     color: "white"
                     Image {
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.margins: 8
                         fillMode: Image.PreserveAspectFit
                         source: root.qrSource
                         cache: false
+                        smooth: false
                     }
-                    StyledText {
+                    Text {
                         anchors.centerIn: parent
-                        visible: root.qrVisible && root.qrSource === ""
-                        text: "Building the QR code ..."
-                        color: "black"
+                        visible: root.qrSource === ""
+                        text: "Building QR ..."
+                        color: "#555555"
+                        font.pixelSize: 12
                     }
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: root.ssid !== "" ? root.ssid : "Wi-Fi"
+                    color: "#222222"
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: root.cfgPassword !== "" ? root.cfgPassword : "(open network)"
+                    color: "#555555"
+                    font.pixelSize: 12
                 }
             }
         }
@@ -929,7 +977,7 @@ PluginComponent {
 
     // ------------------------------------------------------------ bar popout
     popoutWidth: root.lsPopW
-    popoutHeight: root.lsPopH + root.panelExtra
+    popoutHeight: root.lsPopH
     popoutContent: Component {
         PopoutComponent {
             headerText: "Hotspot"
