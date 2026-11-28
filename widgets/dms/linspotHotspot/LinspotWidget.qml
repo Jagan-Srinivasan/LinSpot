@@ -98,7 +98,6 @@ PluginComponent {
     property var clients: []
     property string lastError: ""
     property bool qrOpen: false
-    property Item qrAnchor: null
     property string qrFile: ""
     property string qrSource: ""
 
@@ -527,9 +526,8 @@ PluginComponent {
 
     // QR sharing: the linspot binary writes the connect-QR PNG (no root needed);
     // the QR itself is shown in a floating popup anchored to the button that opened it
-    function showQrPopup(anchorItem) {
-        if (linspotBin === "" || !root.running || !anchorItem) return
-        qrAnchor = anchorItem
+    function showQrPopup() {
+        if (linspotBin === "" || !root.running) return
         qrOpen = true
         qrFile = (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/linspot-qr-" + Date.now() + ".png"
         qrSource = ""
@@ -899,11 +897,10 @@ PluginComponent {
                         onClicked: root.openGui()
                     }
                     LsButton {
-                        id: qrBtn
                         text: root.qrOpen ? "Hide QR" : "Show QR"
                         iconName: "qr_code_2"
                         active: root.running && !root.busy
-                        onClicked: root.qrOpen ? root.closeQr() : root.showQrPopup(qrBtn)
+                        onClicked: root.qrOpen ? root.closeQr() : root.showQrPopup()
                     }
                 }
             }
@@ -918,13 +915,10 @@ PluginComponent {
         anchor.window: root.QsWindow.window
         width: 248
         height: 316
-        anchor.rect.x: {
-            if (!root.qrAnchor || !root.QsWindow.window) return 0
-            const x = Math.round(root.qrAnchor.mapToScene(0, 0).x)
-            return Math.max(8, Math.min(x, root.QsWindow.window.width - width - 8))
-        }
-        anchor.rect.y: root.qrAnchor
-            ? Math.round(root.qrAnchor.mapToScene(0, root.qrAnchor.height).y) + 10 : 0
+        // screen-centred: the control-center window spans the screen, so centring the popup
+        // inside it puts it in the middle of the screen
+        anchor.rect.x: root.QsWindow.window ? Math.round((root.QsWindow.window.width - width) / 2) : 0
+        anchor.rect.y: root.QsWindow.window ? Math.round((root.QsWindow.window.height - height) / 2) : 0
 
         Rectangle {
             anchors.fill: parent
