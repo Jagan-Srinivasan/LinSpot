@@ -1,44 +1,39 @@
-## LinSpot ${TAG}
+# LinSpot v0.0.3
 
-One-click Wi-Fi hotspot for Linux — now with QR connect codes and device management.
+One-click Wi-Fi hotspot for Linux. This release makes the app **fully passwordless** and fixes every widget issue reported so far.
 
-### New in this release
-- **QR sharing**: a *Share* tab in the app renders a Wi-Fi connect QR (Android/iOS/Windows
-  scan it and join without typing the password); "Save QR as PNG" and "Copy Wi-Fi connect
-  string" included. The desktop widgets (Plasma, GNOME, DankMaterialShell) can show the QR
-  too, and `linspot qr --png file.png` writes it from any terminal or script.
-- **Disconnect devices**: kick a connected device from the Clients tab, or with
-  `linspot kick <MAC>`.
-- **GUI refresh**: hero status bar with live uptime, icon sidebar, quick actions, softer
-  cards.
-- Pure-Rust QR encoder built in — no new runtime dependencies.
+### Fully passwordless — start, stop and disconnect
+LinSpot now behaves like other desktop apps: no password, ever, for the logged-in user.
+- **Polkit rule** (`/usr/share/polkit-1/rules.d/50-linspot.rules`) authorizes LinSpot's action for active local sessions of `wheel`/`sudo` users — the same trust mechanism NetworkManager and friends use.
+- **Sudoers rule** (`/etc/sudoers.d/50-linspot`) covers `stop`, `off`, `on`, `start *` and `kick-root` for widgets that go through sudo.
+- **Smart auth chain**: the app and widgets try `sudo -n` first, then `pkexec`, and only then show a password prompt — so they stay silent on any machine, no matter which rule is present. No more unreliable `sudo -l` probing.
+- All rules are installed by `install.sh` and by the deb/rpm/Arch packages, validated at install time, and removed on uninstall.
 
-### Widget fixes
-- The Wi-Fi QR now opens as a small floating popup anchored under the "Show QR" button -
-  it can no longer be clipped by the control center or the popout panel.
-- Disconnecting a device removes it from every connected-devices list immediately (its
-  DHCP lease is dropped; it reappears only if it actually rejoins).
+### Widget fixes (DankMaterialShell, KDE Plasma, GNOME)
+- **QR popup**: "Show QR" now opens a small floating window, **centred on the screen** instead of a panel-embedded QR that got clipped. Click outside or press `Esc` to dismiss it. The popup shows the QR plus SSID and password.
+- **Kicked devices disappear instantly** from every connected-devices list: `linspot kick` drops the device's DHCP lease and remembers the kick in `/run/linspot/kicked`; `linspot status` returns the filtered list, which all three widgets now use.
+- **Passwordless turn-off, turn-on and disconnect from every widget** — tile, bar popout and bar right-click all use the silent path.
 
-### Passwordless by default
-- LinSpot now installs a polkit rule (`/usr/share/polkit-1/rules.d/50-linspot.rules`) and a
-  sudoers rule (`/etc/sudoers.d/50-linspot`) so starting, stopping and disconnecting devices
-  never ask for a password for the logged-in user - the same trust other desktop apps get.
+### App & backend improvements
+- **hostapd driver-race retry**: starting right after leaving managed mode sometimes fails with `nl80211: Could not configure driver mode` / `Match already configured`. LinSpot now recreates the AP interface and retries automatically (up to 3 attempts) instead of rolling back.
+- **Elevate through the installed binary**: the GUI/CLI now always elevate `/usr/bin/linspot` (from `/etc/linspot/install.info`), not their own possibly-deleted running path — fixes prompts and failures when the binary was replaced or the app was started from a stale location.
+- `install.sh` defaults to `PREFIX=/usr`, keeping the polkit policy, sudoers rule, desktop entry and widget detection consistent.
+- Widget packages install their polkit rule and sudoers snippet via `postinstall`, and clean up on removal (`prerm`).
 
-### Install
+### QR sharing & device management (since v0.0.2)
+- Pure-Rust QR encoder (no new runtime dependencies): *Share* tab in the app, `linspot qr --png file.png` from the terminal, QR in all desktop widgets.
+- Disconnect devices from the Clients tab or `linspot kick <MAC>`.
 
-| Distro | File | Command |
-|---|---|---|
-| Debian / Ubuntu / Mint | `linspot_*_amd64.deb` | `sudo apt install ./linspot_*_amd64.deb` |
-| Fedora / RHEL | `linspot-*.x86_64.rpm` | `sudo dnf install ./linspot-*.x86_64.rpm` |
-| Arch / CachyOS / Manjaro | `linspot-*.pkg.tar.zst` | `sudo pacman -U ./linspot-*.pkg.tar.zst` |
-| Any Linux (x86_64) | `linspot-*-x86_64-linux.tar.gz` | extract and run `./linspot` |
+### Upgrade
+```bash
+# Arch
+sudo pacman -U linspot-0.0.3-1-x86_64.pkg.tar.zst
+# Debian / Ubuntu
+sudo apt install ./linspot_0.0.3-1_amd64.deb
+# Fedora / RHEL
+sudo dnf install ./linspot-0.0.3-1.x86_64.rpm
+```
+Or install from source: `git clone https://github.com/Jagan-Srinivasan/LinSpot && cd LinSpot && sudo ./install.sh`
 
-Packages pull all runtime dependencies automatically — dependency names are verified per
-distro inside CI containers on every release (on Debian/Ubuntu the polkit stack is
-`polkitd` + `pkexec`; on Fedora/openSUSE/Arch it is `polkit`). The .deb targets
-Debian 12 / Ubuntu 22.04 and newer, the .rpm targets Fedora / RHEL. On other RPM distros
-(openSUSE uses different library names, e.g. `Mesa-libGL1`) or when building from source
-use `sudo ./install.sh`.
-
-After installing, run `linspot`, set a network name and password and press Start.
-See the README for widgets, CLI usage and the country-code tab.
+### Verify
+After installing, `sudo -l` should list `NOPASSWD: ... /usr/bin/linspot stop, ...` and the widgets should never ask for a password again.
