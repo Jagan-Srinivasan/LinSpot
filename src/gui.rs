@@ -496,7 +496,7 @@ impl App {
             // password-requiring ALL rule.
             let mut attempts: Vec<Command> = vec![];
             if !elevate || backend::is_root() {
-                let mut c = Command::new(&exe);
+                let c = Command::new(&exe);
                 attempts.push(c);
             } else {
                 if let Some(s) = backend::find("sudo") {
