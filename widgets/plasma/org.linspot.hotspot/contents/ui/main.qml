@@ -38,6 +38,7 @@ PlasmoidItem {
     property bool qrVisible: false
     property string qrSource: ""
     property string qrFile: ""
+    property string savedSsid: ""
 
     toolTipMainText: "LinSpot Hotspot"
     toolTipSubText: busy ? "Working ..."
@@ -66,6 +67,9 @@ PlasmoidItem {
     function finished(source, code, out, err) {
         if (source.indexOf("# status") >= 0) {
             parseStatus(out)
+        } else if (source.indexOf("# qrinfo") >= 0) {
+            const m = out.match(/S:([^;]*);/)
+            savedSsid = (code === 0 && m) ? m[1] : ""
         } else if (source.indexOf("# qr") >= 0) {
             if (code === 0 && root.qrFile !== "") {
                 root.qrSource = "file://" + root.qrFile
@@ -83,6 +87,7 @@ PlasmoidItem {
                 lastError = lines.slice(-2).join(" ") || ("failed (exit " + code + ")")
             }
             poll()
+            readSavedSsid()
         }
     }
 
@@ -103,6 +108,7 @@ PlasmoidItem {
             runningNow = false
         }
         running = runningNow
+        if (!runningNow) readSavedSsid()
         // fallback for older LinSpot binaries: read the leases file
         if (running && list.length === 0 && parts.length > 1) {
             const now = Math.floor(Date.now() / 1000)
@@ -119,6 +125,12 @@ PlasmoidItem {
 
     function poll() {
         run("status", "'" + bin + "' status; echo; echo ---; cat /run/linspot/leases 2>/dev/null")
+    }
+
+    // when the hotspot is off, show which saved settings it would start with
+    function readSavedSsid() {
+        if (root.running || root.busy) return
+        run("qrinfo", "'" + bin + "' qr 2>/dev/null")
     }
 
     function toggle() {
@@ -212,12 +224,6 @@ PlasmoidItem {
                     Layout.fillWidth: true
                 }
             }
-            PlasmaComponents3.Switch {
-                checked: root.running
-                enabled: !root.busy
-                // the switch follows the real hotspot state, a click only requests a change
-                onToggled: { checked = root.running; root.toggle() }
-            }
         }
 
         PlasmaComponents3.ProgressBar {
@@ -246,7 +252,9 @@ PlasmoidItem {
         }
         PlasmaComponents3.Label {
             visible: !root.running && !root.busy
-            text: "Set the network name and password once in the LinSpot app, then use the switch."
+            text: savedSsid !== ""
+                ? "Ready to start as \u201C" + savedSsid + "\u201D (settings from the LinSpot app)."
+                : "No settings saved yet - open the LinSpot app once, set a network name and password."
             opacity: 0.7
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
