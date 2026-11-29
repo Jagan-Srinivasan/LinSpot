@@ -1,4 +1,4 @@
-# LinSpot ${TAG}
+# LinSpot v0.0.7
 
 Packaging-only release: no changes to the app itself. It cleans up the install warning on Arch-based systems and makes package file permissions reproducible.
 
